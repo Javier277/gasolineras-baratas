@@ -6,7 +6,9 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test:fase1": "node --experimental-strip-types scripts/test-fase1.ts",
+    "gen:provincias": "node --experimental-strip-types scripts/gen-provincias.ts"
   },
   "dependencies": {
     "next": "16.3.2",
