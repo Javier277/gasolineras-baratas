@@ -1,39 +1,56 @@
 /**
  * Límite de peticiones por IP, en memoria.
  *
- * Sin Redis ni servicios de pago: un contador de ventana fija por instancia
- * serverless. Ojo con lo que esto significa de verdad:
+ * Sin Redis ni servicios de pago. Ojo con lo que esto significa de verdad:
  *
- * - El contador NO se comparte entre instancias. Si Vercel levanta 3
- *   instancias, el límite efectivo global puede llegar a 3 × MAX_PETICIONES.
- *   Es un cortafuegos contra un usuario que machaca F5, no una cuota exacta.
+ * - El contador NO se comparte entre instancias serverless. Si Vercel levanta
+ *   varias, el límite global efectivo es mayor que MAX_PETICIONES. Es un freno
+ *   contra el que machaca F5, no una cuota exacta. Medido en producción: con
+ *   el límite en 20 llegaron a pasar 21.
  * - La primera línea de defensa real es el CDN: las respuestas se cachean
- *   30 min, así que las consultas repetidas ni siquiera llegan aquí. Este
- *   límite solo ve los fallos de caché, que son justo los que cuestan dinero
- *   y golpean la API del Ministerio.
+ *   30 min, así que las búsquedas repetidas ni siquiera llegan aquí. Esto solo
+ *   ve los fallos de caché, que son los que cuestan dinero y golpean la API
+ *   del Ministerio.
  */
 
 export const VENTANA_MS = 60_000;
-export const MAX_PETICIONES = 20;
 
-/** A partir de este tamaño barremos las entradas caducadas. */
+/**
+ * 60 por minuto e IP.
+ *
+ * Usando la app de verdad no se llega: explorar los 5 combustibles con todos
+ * los radios son 25 búsquedas distintas. El margen extra es por el CGNAT de
+ * las redes móviles, donde varias personas comparten la misma IP pública y si
+ * no se bloquearían entre ellas. A un script, en cambio, lo para igual.
+ */
+export const MAX_PETICIONES = 60;
+
+/** A partir de este número de IPs distintas barremos las caducadas. */
 const UMBRAL_LIMPIEZA = 2_000;
 
-type Contador = { cuenta: number; reinicia: number };
-
-const contadores = new Map<string, Contador>();
+/**
+ * Marcas de tiempo de las últimas peticiones de cada IP (ventana deslizante).
+ *
+ * Se usa ventana deslizante y no un contador de ventana fija porque la fija
+ * tiene un agujero en la frontera: 60 peticiones al final de un minuto más
+ * otras 60 al principio del siguiente son 120 en un par de segundos. Así
+ * "60 en cualquier minuto" se cumple de verdad.
+ */
+const marcas = new Map<string, number[]>();
 
 export type ResultadoLimite = {
   permitido: boolean;
-  /** Peticiones que le quedan al cliente en esta ventana. */
+  /** Peticiones que le quedan al cliente. */
   restantes: number;
-  /** Segundos hasta que la ventana se reinicia. */
+  /** Segundos hasta que se libere al menos un hueco. */
   reiniciaEn: number;
 };
 
-function limpiar(ahora: number) {
-  for (const [clave, contador] of contadores) {
-    if (contador.reinicia <= ahora) contadores.delete(clave);
+function limpiar(corte: number) {
+  for (const [clave, lista] of marcas) {
+    if (lista.length === 0 || lista[lista.length - 1] <= corte) {
+      marcas.delete(clave);
+    }
   }
 }
 
@@ -41,40 +58,41 @@ export function comprobarLimite(
   clave: string,
   ahora: number = Date.now(),
 ): ResultadoLimite {
-  if (contadores.size > UMBRAL_LIMPIEZA) limpiar(ahora);
+  const corte = ahora - VENTANA_MS;
 
-  const actual = contadores.get(clave);
+  if (marcas.size > UMBRAL_LIMPIEZA) limpiar(corte);
 
-  // Sin contador o ventana caducada: empieza una nueva.
-  if (!actual || actual.reinicia <= ahora) {
-    contadores.set(clave, { cuenta: 1, reinicia: ahora + VENTANA_MS });
-    return {
-      permitido: true,
-      restantes: MAX_PETICIONES - 1,
-      reiniciaEn: Math.ceil(VENTANA_MS / 1000),
-    };
+  let lista = marcas.get(clave);
+  if (!lista) {
+    lista = [];
+    marcas.set(clave, lista);
   }
 
-  const reiniciaEn = Math.max(1, Math.ceil((actual.reinicia - ahora) / 1000));
+  // Descarta las que ya han salido de la ventana. Están ordenadas, así que
+  // basta con recortar por delante.
+  let caducadas = 0;
+  while (caducadas < lista.length && lista[caducadas] <= corte) caducadas++;
+  if (caducadas > 0) lista.splice(0, caducadas);
 
-  if (actual.cuenta >= MAX_PETICIONES) {
-    return { permitido: false, restantes: 0, reiniciaEn };
+  // Cuando se libera el hueco más antiguo.
+  const huecoEn = (l: number[]) =>
+    l.length === 0 ? 0 : Math.max(1, Math.ceil((l[0] + VENTANA_MS - ahora) / 1000));
+
+  if (lista.length >= MAX_PETICIONES) {
+    return { permitido: false, restantes: 0, reiniciaEn: huecoEn(lista) };
   }
 
-  actual.cuenta++;
+  lista.push(ahora);
   return {
     permitido: true,
-    restantes: MAX_PETICIONES - actual.cuenta,
-    reiniciaEn,
+    restantes: MAX_PETICIONES - lista.length,
+    reiniciaEn: huecoEn(lista),
   };
 }
 
 /**
  * IP del cliente. En Vercel siempre llega `x-forwarded-for`; el primer valor
  * es el cliente real y el resto son proxies intermedios.
- *
- * Si varias personas comparten salida a internet (una oficina, un móvil con
- * CGNAT) comparten cuota. Es el precio de no pedir login ni poner cookies.
  */
 export function ipDesdePeticion(request: Request): string {
   const reenviada = request.headers.get("x-forwarded-for");
@@ -87,5 +105,5 @@ export function ipDesdePeticion(request: Request): string {
 
 /** Solo para los tests: deja el estado limpio entre casos. */
 export function reiniciarContadores() {
-  contadores.clear();
+  marcas.clear();
 }

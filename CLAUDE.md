@@ -131,14 +131,24 @@ Los precios oficiales se refrescan cada ~30 min (lo dice el campo `Nota`).
 
 ## Límite de peticiones
 
-`lib/ratelimit.ts`: 20 peticiones por minuto e IP, contador de ventana fija
-en memoria. Devuelve 429 con `Retry-After` y `Cache-Control: no-store`.
+`lib/ratelimit.ts`: **60 peticiones por minuto e IP**, ventana deslizante en
+memoria. Devuelve 429 con `Retry-After` y `Cache-Control: no-store`.
+
+Por qué 60 y no menos: usando la app no se llega (explorar los 5 combustibles
+con todos los radios son 25 búsquedas distintas), pero en las redes móviles
+españolas el CGNAT hace que varias personas compartan la misma IP pública. Con
+un límite bajo se bloquearían entre ellas. A un script lo para igual.
+
+Ventana deslizante, no contador de ventana fija: la fija tiene un agujero en
+la frontera (60 al final de un minuto + 60 al principio del siguiente = 120 en
+dos segundos). Hay un test que lo cubre.
 
 Dos matices que hay que tener presentes antes de "arreglarlo":
 
 - El contador **no se comparte entre instancias serverless**. Con varias
-  instancias vivas, el límite global efectivo es mayor que 20. Es un freno
-  contra el que machaca F5, no una cuota exacta.
+  instancias vivas el límite global efectivo es mayor. Medido en producción:
+  con el límite en 20 llegaron a pasar 21. Es un freno contra el que machaca
+  F5, no una cuota exacta.
 - Solo cuenta los **fallos de caché**. Lo que sirve el CDN (`s-maxage=1800`)
   ni llega a la función, así que la protección real de cara al MITECO es el
   caché, y esto es la segunda línea.
@@ -146,6 +156,9 @@ Dos matices que hay que tener presentes antes de "arreglarlo":
 Las respuestas 200 **no** llevan cabeceras `X-RateLimit-*` a propósito: las
 cachea el CDN y se sirven a otras personas, así que el contador de una IP
 acabaría mostrándose a otra.
+
+Ojo: cambiar el desplegable de combustible o de radio también lanza una
+búsqueda y consume cuota, no solo el botón Buscar.
 
 ## Instalación como app (PWA)
 
