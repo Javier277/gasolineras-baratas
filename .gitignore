@@ -42,3 +42,6 @@ next-env.d.ts
 
 # playwright / capturas de prueba
 /.playwright-mcp/
+
+# capturas sueltas de pruebas en la raiz
+/*.png
