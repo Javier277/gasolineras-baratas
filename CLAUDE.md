@@ -129,10 +129,43 @@ Los precios oficiales se refrescan cada ~30 min (lo dice el campo `Nota`).
 | 5  | Gasóleo Premium |
 | 17 | Gases licuados del petróleo (GLP) |
 
+## Límite de peticiones
+
+`lib/ratelimit.ts`: 20 peticiones por minuto e IP, contador de ventana fija
+en memoria. Devuelve 429 con `Retry-After` y `Cache-Control: no-store`.
+
+Dos matices que hay que tener presentes antes de "arreglarlo":
+
+- El contador **no se comparte entre instancias serverless**. Con varias
+  instancias vivas, el límite global efectivo es mayor que 20. Es un freno
+  contra el que machaca F5, no una cuota exacta.
+- Solo cuenta los **fallos de caché**. Lo que sirve el CDN (`s-maxage=1800`)
+  ni llega a la función, así que la protección real de cara al MITECO es el
+  caché, y esto es la segunda línea.
+
+Las respuestas 200 **no** llevan cabeceras `X-RateLimit-*` a propósito: las
+cachea el CDN y se sirven a otras personas, así que el contador de una IP
+acabaría mostrándose a otra.
+
+## Instalación como app (PWA)
+
+- `app/manifest.ts` — `display: standalone`, para que iOS y Android abran el
+  icono como app y no como pestaña del navegador.
+- `app/icon.tsx` (512×512) y `app/apple-icon.tsx` (180×180) — se generan en
+  el build con `ImageResponse` de `next/og`. Se dibujan con formas, **sin
+  texto ni emoji**, para no depender de descargar fuentes durante el build.
+- `metadata.appleWebApp` en el layout emite las meta que iOS necesita.
+- `viewportFit: "cover"` + `env(safe-area-inset-*)` en `globals.css`, para
+  que el contenido no quede bajo la isla dinámica.
+
+Importante: en iPhone, "Añadir a pantalla de inicio" **solo crea una app de
+verdad desde Safari**. Desde Chrome iOS crea un marcador que abre Chrome.
+
 ## Verificación
 
 ```bash
-npm run test:fase1   # parseo + datos reales de la provincia 28
+npm run test:fase1       # parseo + datos reales de la provincia 28
+npm run test:ratelimit   # limitador (no espera un minuto real)
 npm run build        # incluye typecheck
 ```
 

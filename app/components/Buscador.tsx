@@ -10,8 +10,36 @@ const RADIOS = [3, 5, 10, 20, 50];
 type Estado =
   | { fase: "inicio" }
   | { fase: "cargando" }
-  | { fase: "error"; mensaje: string }
+  | { fase: "error"; mensaje: string; ayuda?: string[] }
   | { fase: "listo"; datos: Resultado };
+
+/**
+ * Pasos para reactivar la ubicación. iOS tiene dos interruptores distintos
+ * (el del sistema y el del sitio web) y el mensaje del navegador no aclara
+ * cuál está apagado, así que los explicamos los dos.
+ */
+function pasosPermisoUbicacion(): string[] {
+  const esIOS =
+    typeof navigator !== "undefined" &&
+    (/iPad|iPhone|iPod/.test(navigator.userAgent) ||
+      // iPadOS se identifica como Mac, pero con pantalla táctil.
+      (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
+
+  if (esIOS) {
+    return [
+      "Ajustes › Privacidad y seguridad › Localización: enciéndelo y busca tu navegador (Safari o Chrome) en la lista.",
+      "Ponlo en «Preguntar la próxima vez» o «Al usar la app».",
+      "En Safari también: toca «aA» en la barra de direcciones › Ajustes del sitio web › Ubicación › Preguntar.",
+      "Vuelve aquí, recarga y acepta el aviso.",
+    ];
+  }
+
+  return [
+    "Toca el candado o el icono junto a la dirección web.",
+    "Busca «Ubicación» y ponlo en Permitir o Preguntar.",
+    "Recarga la página y acepta el aviso.",
+  ];
+}
 
 export default function Buscador({ productos }: { productos: Producto[] }) {
   const [cp, setCp] = useState("");
@@ -73,33 +101,70 @@ export default function Buscador({ productos }: { productos: Producto[] }) {
       });
       return;
     }
+
+    // La página tiene que ir por HTTPS: si no, el navegador ni pregunta.
+    if (!window.isSecureContext) {
+      setEstado({
+        fase: "error",
+        mensaje:
+          "La ubicación solo funciona en conexiones seguras (https). Usa el código postal.",
+      });
+      return;
+    }
+
     setLocalizando(true);
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setLocalizando(false);
-        setCp("");
-        consultar(
-          new URLSearchParams({
-            lat: String(pos.coords.latitude),
-            lon: String(pos.coords.longitude),
-            producto,
-            radio: String(radio),
-          }),
-        );
-      },
-      (err) => {
-        setLocalizando(false);
-        const mensajes: Record<number, string> = {
-          1: "Has denegado el acceso a tu ubicación. Puedes buscar por código postal.",
-          2: "No se ha podido determinar tu ubicación. Prueba con el código postal.",
-          3: "La localización ha tardado demasiado. Prueba con el código postal.",
-        };
+
+    const alLocalizar = (pos: GeolocationPosition) => {
+      setLocalizando(false);
+      setCp("");
+      consultar(
+        new URLSearchParams({
+          lat: String(pos.coords.latitude),
+          lon: String(pos.coords.longitude),
+          producto,
+          radio: String(radio),
+        }),
+      );
+    };
+
+    const alFallar = (err: GeolocationPositionError) => {
+      setLocalizando(false);
+
+      if (err.code === err.PERMISSION_DENIED) {
         setEstado({
           fase: "error",
-          mensaje: mensajes[err.code] ?? "No se ha podido obtener tu ubicación.",
+          mensaje:
+            "Tu navegador no nos deja acceder a la ubicación. Suele ser un permiso apagado, no hace falta que hagas nada raro:",
+          ayuda: pasosPermisoUbicacion(),
         });
+        return;
+      }
+
+      setEstado({
+        fase: "error",
+        mensaje:
+          err.code === err.TIMEOUT
+            ? "La localización ha tardado demasiado. Prueba otra vez o busca por código postal."
+            : "No se ha podido determinar dónde estás. Prueba con el código postal.",
+      });
+    };
+
+    // Primer intento con GPS. Si expira, se reintenta con la localización
+    // aproximada por red, que es mucho más rápida y para esto sobra.
+    navigator.geolocation.getCurrentPosition(
+      alLocalizar,
+      (err) => {
+        if (err.code === err.TIMEOUT || err.code === err.POSITION_UNAVAILABLE) {
+          navigator.geolocation.getCurrentPosition(alLocalizar, alFallar, {
+            enableHighAccuracy: false,
+            timeout: 15_000,
+            maximumAge: 600_000,
+          });
+          return;
+        }
+        alFallar(err);
       },
-      { enableHighAccuracy: true, timeout: 10_000, maximumAge: 300_000 },
+      { enableHighAccuracy: true, timeout: 8_000, maximumAge: 300_000 },
     );
   }
 
@@ -213,7 +278,16 @@ export default function Buscador({ productos }: { productos: Producto[] }) {
       {estado.fase === "inicio" && <Bienvenida />}
       {estado.fase === "cargando" && <Esqueleto />}
       {estado.fase === "error" && (
-        <Aviso tono="error" titulo="Vaya" texto={estado.mensaje} />
+        <Aviso tono="error" titulo="Vaya" texto={estado.mensaje}>
+          {estado.ayuda && (
+            <ol className="mx-auto mt-3 max-w-md list-decimal space-y-1.5 pl-5
+                           text-left text-sm text-muted">
+              {estado.ayuda.map((paso) => (
+                <li key={paso}>{paso}</li>
+              ))}
+            </ol>
+          )}
+        </Aviso>
       )}
       {estado.fase === "listo" && (
         <Listado datos={estado.datos} onAmpliar={(r) => rebuscar({ radio: r })} />

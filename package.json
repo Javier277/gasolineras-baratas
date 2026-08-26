@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "eslint",
     "test:fase1": "node --experimental-strip-types scripts/test-fase1.ts",
-    "gen:provincias": "node --experimental-strip-types scripts/gen-provincias.ts"
+    "gen:provincias": "node --experimental-strip-types scripts/gen-provincias.ts",
+    "test:ratelimit": "node --experimental-strip-types scripts/test-ratelimit.ts"
   },
   "dependencies": {
     "next": "16.3.2",

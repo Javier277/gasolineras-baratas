@@ -17,6 +17,13 @@ export const metadata: Metadata = {
   description:
     "Busca por código postal o ubicación y encuentra la gasolinera más barata, " +
     "con los precios oficiales del Ministerio actualizados cada 30 minutos.",
+  // Hace que iOS abra el icono de la pantalla de inicio como app, a pantalla
+  // completa y sin la barra de direcciones del navegador.
+  appleWebApp: {
+    capable: true,
+    title: "Gasolineras",
+    statusBarStyle: "default",
+  },
 };
 
 export const viewport: Viewport = {
@@ -24,6 +31,8 @@ export const viewport: Viewport = {
     { media: "(prefers-color-scheme: light)", color: "#f6f7f9" },
     { media: "(prefers-color-scheme: dark)", color: "#0b0f14" },
   ],
+  // Sin esto, iOS mete la interfaz bajo la isla dinámica y el borde inferior.
+  viewportFit: "cover",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

@@ -1,4 +1,9 @@
 import { ErrorBusqueda, buscar } from "@/lib/buscar";
+import {
+  MAX_PETICIONES,
+  comprobarLimite,
+  ipDesdePeticion,
+} from "@/lib/ratelimit";
 
 /**
  * GET /api/gasolineras
@@ -11,8 +16,31 @@ import { ErrorBusqueda, buscar } from "@/lib/buscar";
  *
  * La API del MITECO no envía cabeceras CORS, así que la llamada tiene que
  * salir siempre desde aquí (servidor), nunca desde el navegador.
+ *
+ * Límite: 20 peticiones por minuto e IP. Solo se cuentan los fallos de caché;
+ * lo que sirve el CDN no llega hasta aquí.
  */
 export async function GET(request: Request) {
+  const limite = comprobarLimite(ipDesdePeticion(request));
+
+  if (!limite.permitido) {
+    return Response.json(
+      {
+        error:
+          `Has hecho más de ${MAX_PETICIONES} búsquedas en un minuto. ` +
+          `Espera ${limite.reiniciaEn} segundos y vuelve a intentarlo.`,
+      },
+      {
+        status: 429,
+        headers: {
+          "Retry-After": String(limite.reiniciaEn),
+          // Nunca cachear un 429: es específico de esta IP.
+          "Cache-Control": "no-store",
+        },
+      },
+    );
+  }
+
   const { searchParams } = new URL(request.url);
 
   try {
@@ -24,6 +52,9 @@ export async function GET(request: Request) {
       radio: searchParams.get("radio"),
     });
 
+    // Sin cabeceras X-RateLimit aquí a propósito: esta respuesta la cachea el
+    // CDN y se sirve a otras personas, así que el contador de una IP acabaría
+    // mostrándose a otra.
     return Response.json(resultado, {
       headers: {
         // Los precios oficiales solo cambian cada ~30 min: que el CDN de

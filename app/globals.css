@@ -48,6 +48,13 @@ body {
   color: var(--foreground);
   font-family: var(--font-geist-sans), system-ui, sans-serif;
   -webkit-tap-highlight-color: transparent;
+
+  /* Con viewport-fit=cover el contenido llegaría hasta debajo de la isla
+     dinámica y de la barra de inicio del iPhone. */
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
 }
 
 /* Quita las flechitas del input numérico del CP. */
