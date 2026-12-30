@@ -27,6 +27,9 @@ https://energia.serviciosmin.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/
 El dominio antiguo (`sedeaplicaciones.minetur.gob.es`) responde 503
 (visto el 30/12/2026). Mismas rutas y mismo formato en el nuevo.
 
+`vercel.json` fija la región `cdg1` (París): desde la región por defecto
+(`iad1`, Washington) las peticiones al dominio nuevo agotan el tiempo.
+
 Endpoints en uso:
 
 - `EstacionesTerrestres/FiltroProvinciaProducto/{IDProvincia}/{IDProducto}`
