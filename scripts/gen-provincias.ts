@@ -13,7 +13,7 @@ import { writeFileSync } from "node:fs";
 import { fetchProvincia } from "../lib/miteco.ts";
 
 const BASE =
-  "https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes";
+  "https://energia.serviciosmin.gob.es/ServiciosRESTCarburantes/PreciosCarburantes";
 
 const UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +

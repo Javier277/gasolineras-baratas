@@ -21,8 +21,11 @@ plan gratuito de Vercel.
 API REST del Geoportal de Gasolineras (MITECO). Pública, sin autenticación.
 
 ```
-https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/
+https://energia.serviciosmin.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/
 ```
+
+El dominio antiguo (`sedeaplicaciones.minetur.gob.es`) responde 503
+(visto el 30/12/2026). Mismas rutas y mismo formato en el nuevo.
 
 Endpoints en uso:
 

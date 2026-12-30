@@ -5,7 +5,7 @@
  */
 
 const BASE =
-  "https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes";
+  "https://energia.serviciosmin.gob.es/ServiciosRESTCarburantes/PreciosCarburantes";
 
 /** Los precios oficiales se refrescan cada ~30 min. */
 export const TTL_MS = 30 * 60 * 1000;
